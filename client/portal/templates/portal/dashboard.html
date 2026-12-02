@@ -1,0 +1,93 @@
+{% extends "portal/base.html" %}
+
+{% block topbar_actions %}
+  <a href="{% url 'department-create' %}" class="btn btn-secondary btn-sm">+ Add Department</a>
+  <a href="{% url 'student-create' %}" class="btn btn-primary btn-sm">+ Register Student</a>
+{% endblock %}
+
+{% block content %}
+  <section class="kpi-grid" aria-label="Key Metrics">
+    <div class="kpi-card">
+      <div class="kpi-label">Total Departments</div>
+      <div class="kpi-value" id="kpi-total-depts">--</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Total Students</div>
+      <div class="kpi-value" id="kpi-total-students">--</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Active Students</div>
+      <div class="kpi-value" id="kpi-active-students">--</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Inactive Students</div>
+      <div class="kpi-value" id="kpi-inactive-students">--</div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-header">
+      <h3>Department-Wise Student Counts</h3>
+      <div class="actions-cell">
+        <a href="{% url 'department-list' %}" class="btn btn-secondary btn-sm">Manage Departments</a>
+        <a href="{% url 'student-list' %}" class="btn btn-secondary btn-sm">Manage Students</a>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Department Name</th>
+            <th>Status</th>
+            <th>Student Count</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="dept-summary-tbody">
+          <tr><td colspan="5" class="empty-state">Loading summary...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadDashboard() {
+    clearBanner();
+    try {
+      const data = await apiRequest("/dashboard/summary/");
+      document.getElementById("kpi-total-depts").textContent = data.total_departments ?? 0;
+      document.getElementById("kpi-total-students").textContent = data.total_students ?? 0;
+      document.getElementById("kpi-active-students").textContent = data.active_students ?? 0;
+      document.getElementById("kpi-inactive-students").textContent = data.inactive_students ?? 0;
+
+      const tbody = document.getElementById("dept-summary-tbody");
+      const rows = Array.isArray(data.department_student_counts) ? data.department_student_counts : [];
+      if (rows.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No departments found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows.map((d) => `
+        <tr>
+          <td><strong>${escapeHtml(d.department_code)}</strong></td>
+          <td>${escapeHtml(d.department_name)}</td>
+          <td>${d.is_active ? '<span class="badge badge-active">Active</span>' : '<span class="badge badge-inactive">Inactive</span>'}</td>
+          <td>${escapeHtml(d.student_count)}</td>
+          <td>
+            <a href="{% url 'student-list' %}?department=${encodeURIComponent(d.id)}" class="btn btn-secondary btn-sm">View Students</a>
+          </td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      showBanner(err.data?.detail || "Failed to load dashboard summary.", "error");
+      document.getElementById("dept-summary-tbody").innerHTML =
+        '<tr><td colspan="5" class="empty-state">Unable to load department breakdown.</td></tr>';
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", loadDashboard);
+</script>
+{% endblock %}

@@ -1,0 +1,162 @@
+{% extends "portal/base.html" %}
+
+{% block topbar_actions %}
+  <a href="{% url 'department-create' %}" class="btn btn-primary btn-sm">+ Add Department</a>
+{% endblock %}
+
+{% block content %}
+  <section class="card">
+    <div class="card-header">
+      <h3>Departments Directory</h3>
+    </div>
+
+    <div class="toolbar">
+      <input type="search" id="dept-search" placeholder="Search by name or code..." aria-label="Search by name or code" />
+      <select id="dept-active-filter" aria-label="Filter by active status">
+        <option value="">All Statuses</option>
+        <option value="true">Active Only</option>
+        <option value="false">Inactive Only</option>
+      </select>
+      <button type="button" id="dept-search-btn" class="btn btn-secondary">Search</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Code</th>
+            <th>Name</th>
+            <th>HOD</th>
+            <th>Email</th>
+            <th>Contact</th>
+            <th>Students</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="dept-tbody">
+          <tr><td colspan="8" class="empty-state">Loading departments...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card hidden" id="dept-students-card">
+    <div class="card-header">
+      <h3 id="dept-students-title">Department Students</h3>
+      <button type="button" id="close-dept-students-btn" class="btn btn-secondary btn-sm">Close</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Roll No</th>
+            <th>Name</th>
+            <th>Course</th>
+            <th>Status</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody id="dept-students-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadDepartments() {
+    clearBanner();
+    const search = document.getElementById("dept-search").value.trim();
+    const activeVal = document.getElementById("dept-active-filter").value;
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (activeVal) params.set("is_active", activeVal);
+
+    const queryStr = params.toString() ? `?${params.toString()}` : "";
+    const tbody = document.getElementById("dept-tbody");
+
+    try {
+      const departments = await apiRequest(`/departments/${queryStr}`);
+      if (!Array.isArray(departments) || departments.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" class="empty-state">No matching departments found.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = departments.map((dept) => `
+        <tr>
+          <td><strong>${escapeHtml(dept.department_code)}</strong></td>
+          <td>${escapeHtml(dept.department_name)}</td>
+          <td>${escapeHtml(dept.hod_name)}</td>
+          <td>${escapeHtml(dept.email)}</td>
+          <td>${escapeHtml(dept.contact_number)}</td>
+          <td>${escapeHtml(dept.student_count)}</td>
+          <td>${dept.is_active ? '<span class="badge badge-active">Active</span>' : '<span class="badge badge-inactive">Inactive</span>'}</td>
+          <td class="actions-cell">
+            <button type="button" class="btn btn-teal btn-sm" onclick="viewDeptStudents(${dept.id}, '${escapeHtml(dept.department_code)}')">Roster</button>
+            <a href="/departments/${dept.id}/edit/" class="btn btn-secondary btn-sm">Edit</a>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteDepartment(${dept.id}, '${escapeHtml(dept.department_code)}')">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      showBanner(err.data?.detail || "Failed to load departments.", "error");
+      tbody.innerHTML = '<tr><td colspan="8" class="empty-state">Unable to load departments.</td></tr>';
+    }
+  }
+
+  async function viewDeptStudents(deptId, deptCode) {
+    const card = document.getElementById("dept-students-card");
+    const tbody = document.getElementById("dept-students-tbody");
+    document.getElementById("dept-students-title").textContent = `Students in ${deptCode}`;
+    card.classList.remove("hidden");
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Loading students...</td></tr>';
+
+    try {
+      const students = await apiRequest(`/departments/${deptId}/students/`);
+      if (!Array.isArray(students) || students.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No students assigned to this department.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = students.map((s) => `
+        <tr>
+          <td><strong>${escapeHtml(s.roll_number)}</strong></td>
+          <td>${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)}</td>
+          <td>${escapeHtml(s.course_name)}</td>
+          <td>${statusBadge(s.student_status)}</td>
+          <td><a href="/students/${s.id}/" class="btn btn-secondary btn-sm">Profile / Edit</a></td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      showBanner(err.data?.detail || "Failed to load department students.", "error");
+    }
+  }
+
+  async function deleteDepartment(deptId, deptCode) {
+    if (!confirm(`Delete department ${deptCode}?`)) return;
+    clearBanner();
+    try {
+      await apiRequest(`/departments/${deptId}/`, { method: "DELETE" });
+      showBanner(`Department ${deptCode} deleted successfully.`, "success");
+      await loadDepartments();
+    } catch (err) {
+      showBanner(err.data?.detail || "Could not delete department.", "error");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    loadDepartments();
+    document.getElementById("dept-search-btn").addEventListener("click", loadDepartments);
+    document.getElementById("dept-active-filter").addEventListener("change", loadDepartments);
+    document.getElementById("dept-search").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        loadDepartments();
+      }
+    });
+    document.getElementById("close-dept-students-btn").addEventListener("click", () => {
+      document.getElementById("dept-students-card").classList.add("hidden");
+    });
+  });
+</script>
+{% endblock %}

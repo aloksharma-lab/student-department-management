@@ -1,0 +1,63 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="api-base-url" content="{{ api_base_url }}" />
+  <title>{{ page_title }} | Student & Department Portal</title>
+  <link rel="stylesheet" href="{% static 'css/styles.css' %}" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Primary Navigation">
+      <div class="brand">
+        <span class="brand-tag">Academic Admin</span>
+        <h1>Student & Dept Portal</h1>
+      </div>
+      <ul class="nav-list">
+        <li>
+          <a href="{% url 'dashboard' %}" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}">
+            Dashboard
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'department-list' %}" class="nav-link {% if active_nav == 'departments' %}active{% endif %}">
+            Departments
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'student-list' %}" class="nav-link {% if active_nav == 'students' %}active{% endif %}">
+            Students
+          </a>
+        </li>
+        <li>
+          <a href="{% url 'student-create' %}" class="nav-link {% if active_nav == 'student-create' %}active{% endif %}">
+            Register Student
+          </a>
+        </li>
+      </ul>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div>
+          <h2>{{ page_title }}</h2>
+          <p class="topbar-sub">API Source: <code>{{ api_base_url }}</code></p>
+        </div>
+        <div>
+          {% block topbar_actions %}{% endblock %}
+        </div>
+      </header>
+
+      <main class="content">
+        <div id="global-banner" class="alert hidden" role="alert"></div>
+        {% block content %}{% endblock %}
+      </main>
+    </div>
+  </div>
+
+  <script src="{% static 'js/api.js' %}"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

@@ -1,0 +1,147 @@
+{% extends "portal/base.html" %}
+
+{% block topbar_actions %}
+  <a href="{% url 'student-create' %}" class="btn btn-primary btn-sm">+ Register Student</a>
+{% endblock %}
+
+{% block content %}
+  <section class="card">
+    <div class="card-header">
+      <h3>Students Directory</h3>
+    </div>
+
+    <div class="toolbar">
+      <input type="search" id="student-search" placeholder="Search by name or roll number..." aria-label="Search by name or roll number" />
+      <select id="student-dept-filter" aria-label="Filter by department">
+        <option value="">All Departments</option>
+      </select>
+      <select id="student-status-filter" aria-label="Filter by status">
+        <option value="">All Statuses</option>
+        <option value="Active">Active</option>
+        <option value="Inactive">Inactive</option>
+        <option value="Graduated">Graduated</option>
+      </select>
+      <button type="button" id="student-search-btn" class="btn btn-secondary">Filter</button>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Roll No</th>
+            <th>Name</th>
+            <th>Email</th>
+            <th>Phone</th>
+            <th>Department</th>
+            <th>Course</th>
+            <th>Percentage</th>
+            <th>Admission Date</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="student-tbody">
+          <tr><td colspan="10" class="empty-state">Loading students...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  async function loadDepartmentFilterOptions() {
+    const selectEl = document.getElementById("student-dept-filter");
+    const urlParams = new URLSearchParams(window.location.search);
+    const presetDept = urlParams.get("department") || "";
+
+    try {
+      const depts = await apiRequest("/departments/");
+      if (Array.isArray(depts)) {
+        depts.forEach((d) => {
+          const opt = document.createElement("option");
+          opt.value = String(d.id);
+          opt.textContent = `${d.department_code} — ${d.department_name}`;
+          if (presetDept && String(d.id) === presetDept) {
+            opt.selected = true;
+          }
+          selectEl.appendChild(opt);
+        });
+      }
+    } catch (_) {
+      // Non-fatal for student listing
+    }
+  }
+
+  async function loadStudents() {
+    clearBanner();
+    const search = document.getElementById("student-search").value.trim();
+    const deptId = document.getElementById("student-dept-filter").value;
+    const statusVal = document.getElementById("student-status-filter").value;
+
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (deptId) params.set("department", deptId);
+    if (statusVal) params.set("status", statusVal);
+
+    const queryStr = params.toString() ? `?${params.toString()}` : "";
+    const tbody = document.getElementById("student-tbody");
+
+    try {
+      const students = await apiRequest(`/students/${queryStr}`);
+      if (!Array.isArray(students) || students.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="10" class="empty-state">No students match the selected criteria.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = students.map((s) => `
+        <tr>
+          <td><strong>${escapeHtml(s.roll_number)}</strong></td>
+          <td>${escapeHtml(s.first_name)} ${escapeHtml(s.last_name)}</td>
+          <td>${escapeHtml(s.email)}</td>
+          <td>${escapeHtml(s.phone_number)}</td>
+          <td>${escapeHtml(s.department_code)}</td>
+          <td>${escapeHtml(s.course_name)}</td>
+          <td>${escapeHtml(s.percentage)}%</td>
+          <td>${escapeHtml(s.admission_date)}</td>
+          <td>${statusBadge(s.student_status)}</td>
+          <td class="actions-cell">
+            <a href="/students/${s.id}/" class="btn btn-secondary btn-sm">View / Edit</a>
+            <button type="button" class="btn btn-danger btn-sm" onclick="deleteStudent(${s.id}, '${escapeHtml(s.roll_number)}')">Delete</button>
+          </td>
+        </tr>
+      `).join("");
+    } catch (err) {
+      showBanner(err.data?.detail || "Failed to load students.", "error");
+      tbody.innerHTML = '<tr><td colspan="10" class="empty-state">Unable to load students.</td></tr>';
+    }
+  }
+
+  async function deleteStudent(studentId, rollNo) {
+    if (!confirm(`Delete student ${rollNo}?`)) return;
+    clearBanner();
+    try {
+      await apiRequest(`/students/${studentId}/`, { method: "DELETE" });
+      showBanner(`Student ${rollNo} deleted.`, "success");
+      await loadStudents();
+    } catch (err) {
+      showBanner(err.data?.detail || "Failed to delete student.", "error");
+    }
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    await loadDepartmentFilterOptions();
+    await loadStudents();
+
+    document.getElementById("student-search-btn").addEventListener("click", loadStudents);
+    document.getElementById("student-dept-filter").addEventListener("change", loadStudents);
+    document.getElementById("student-status-filter").addEventListener("change", loadStudents);
+    document.getElementById("student-search").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        loadStudents();
+      }
+    });
+  });
+</script>
+{% endblock %}

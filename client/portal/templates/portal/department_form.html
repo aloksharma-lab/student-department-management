@@ -1,0 +1,147 @@
+{% extends "portal/base.html" %}
+
+{% block content %}
+  <section class="card">
+    <div class="card-header">
+      <h3>{% if is_edit %}Edit Department{% else %}Add New Department{% endif %}</h3>
+    </div>
+
+    <form id="department-form" novalidate>
+      <div class="form-grid">
+        <div class="field">
+          <label for="department_name">Department Name *</label>
+          <input type="text" id="department_name" name="department_name" maxlength="100" required />
+          <span class="field-error" data-error-for="department_name"></span>
+        </div>
+
+        <div class="field">
+          <label for="department_code">Department Code *</label>
+          <input type="text" id="department_code" name="department_code" maxlength="10" required />
+          <span class="field-error" data-error-for="department_code"></span>
+        </div>
+
+        <div class="field">
+          <label for="hod_name">HOD Name *</label>
+          <input type="text" id="hod_name" name="hod_name" maxlength="100" required />
+          <span class="field-error" data-error-for="hod_name"></span>
+        </div>
+
+        <div class="field">
+          <label for="email">Department Email *</label>
+          <input type="email" id="email" name="email" required />
+          <span class="field-error" data-error-for="email"></span>
+        </div>
+
+        <div class="field">
+          <label for="contact_number">Contact Number (10 digits) *</label>
+          <input type="text" id="contact_number" name="contact_number" maxlength="10" required />
+          <span class="field-error" data-error-for="contact_number"></span>
+        </div>
+
+        <div class="field">
+          <label for="established_date">Established Date *</label>
+          <input type="date" id="established_date" name="established_date" required />
+          <span class="field-error" data-error-for="established_date"></span>
+        </div>
+
+        <div class="field full-width">
+          <label for="description">Description</label>
+          <textarea id="description" name="description" rows="3"></textarea>
+          <span class="field-error" data-error-for="description"></span>
+        </div>
+
+        <div class="field full-width">
+          <div class="checkbox-row">
+            <input type="checkbox" id="is_active" name="is_active" checked />
+            <label for="is_active">Active Department</label>
+          </div>
+          <span class="field-error" data-error-for="is_active"></span>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary">{% if is_edit %}Save Changes{% else %}Create Department{% endif %}</button>
+        <a href="{% url 'department-list' %}" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const deptId = {% if dept_id %}{{ dept_id }}{% else %}null{% endif %};
+
+  async function initDepartmentForm() {
+    if (!deptId) return;
+    try {
+      const dept = await apiRequest(`/departments/${deptId}/`);
+      document.getElementById("department_name").value = dept.department_name || "";
+      document.getElementById("department_code").value = dept.department_code || "";
+      document.getElementById("hod_name").value = dept.hod_name || "";
+      document.getElementById("email").value = dept.email || "";
+      document.getElementById("contact_number").value = dept.contact_number || "";
+      document.getElementById("established_date").value = dept.established_date || "";
+      document.getElementById("description").value = dept.description || "";
+      document.getElementById("is_active").checked = Boolean(dept.is_active);
+    } catch (err) {
+      showBanner(err.data?.detail || "Could not load department details.", "error");
+    }
+  }
+
+  function validateDeptClient(payload) {
+    const errors = {};
+    if (!payload.department_name) errors.department_name = "Department name is required.";
+    if (!payload.department_code) errors.department_code = "Department code is required.";
+    if (!payload.hod_name) errors.hod_name = "HOD name is required.";
+    if (!payload.email) errors.email = "Email is required.";
+    if (!/^\d{10}$/.test(payload.contact_number)) {
+      errors.contact_number = "Contact number must be exactly 10 digits.";
+    }
+    if (!payload.established_date) {
+      errors.established_date = "Established date is required.";
+    }
+    return errors;
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    initDepartmentForm();
+    const form = document.getElementById("department-form");
+
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearBanner();
+      clearFieldErrors(form);
+
+      const payload = {
+        department_name: document.getElementById("department_name").value.trim(),
+        department_code: document.getElementById("department_code").value.trim().toUpperCase(),
+        hod_name: document.getElementById("hod_name").value.trim(),
+        email: document.getElementById("email").value.trim(),
+        contact_number: document.getElementById("contact_number").value.trim(),
+        established_date: document.getElementById("established_date").value,
+        description: document.getElementById("description").value.trim(),
+        is_active: document.getElementById("is_active").checked,
+      };
+
+      const clientErrors = validateDeptClient(payload);
+      if (Object.keys(clientErrors).length > 0) {
+        applyBackendErrors(form, clientErrors);
+        return;
+      }
+
+      try {
+        if (deptId) {
+          await apiRequest(`/departments/${deptId}/`, { method: "PUT", body: payload });
+          showBanner("Department updated successfully.", "success");
+        } else {
+          await apiRequest("/departments/", { method: "POST", body: payload });
+          showBanner("Department created successfully.", "success");
+        }
+        window.location.href = "{% url 'department-list' %}";
+      } catch (err) {
+        applyBackendErrors(form, err.data);
+      }
+    });
+  });
+</script>
+{% endblock %}
